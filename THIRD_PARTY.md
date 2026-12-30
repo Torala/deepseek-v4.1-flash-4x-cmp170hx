@@ -1,8 +1,8 @@
 # Third-party attribution and pins
 
-## Current 1214 FITQ 2.0 Option A CG1 stack (2026-12-29)
+## Current 1214 FITQ 2.0 Option A F3 stack (2026-12-30)
 
-The served image (`ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:bc6e1c20cfb6420738c004ae9659d28be19640689f4056ac79a3de1c2715fe9a`) layers Waves 1–16, FITQ 2.0 Option A Wave 10, and clean-room Coupled Stateless Gumbel-Max (`cg1`) on top of the pinned vLLM 0.34.0 / SM80 base stack documented below. The Coupled Stateless Gumbel-Max concept was inspired by `ZackO2o/MoNaiZi-170HX` and implemented clean-room from scratch using Philox4x32-10 PRNG with zero upstream code copied.
+The served image (`ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:dfa6f6a5ad63910ce59f86de75bbf7b813ad065f8b7610c5b7367a993a65e0fe`) layers Waves 1–16, FITQ 2.0 Option A Waves 6–10, Coupled Stateless Gumbel-Max (`cg1`), AB1, and F3 (`M=4096` `PREFILL_OVERLAP_V3` interlayer pipeline, asymmetric L2-policy `wo_a`, fused FITQ 2.0 combine + aux, `sparse_mla` `merge_v4`, and 3-tier KV control plane) on top of the pinned vLLM 0.34.0 / SM80 base stack documented below. The Coupled Stateless Gumbel-Max concept was inspired by `ZackO2o/MoNaiZi-170HX` and implemented clean-room using Philox4x32-10 PRNG; the asymmetric PTX 7.4 L2 streaming-weight cache policy and non-volatile `mma.sync` scheduling in the SM80 `wo_a` kernel were inspired by `sunjeewa/amperegen` (`6d917cf9221f`) and implemented clean-room with zero upstream code copied.
 
 | Input | Revision and role | Licence |
 |---|---|---|

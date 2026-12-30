@@ -1565,6 +1565,13 @@
       "repo": "https://github.com/ZackO2o/MoNaiZi-170HX",
       "kind": "inspired",
       "what": "Coupled stateless Gumbel-Max speculative sampling concept (clean-room Philox4x32-10 implementation)"
+    },
+    {
+      "author": "sunjeewa",
+      "repo": "https://github.com/sunjeewa/amperegen",
+      "commit": "6d917cf9221fbce176e327c5aad3630eaed56cdd",
+      "kind": "inspired",
+      "what": "Asymmetric PTX 7.4 L2 streaming-weight cache policy and non-volatile mma.sync scheduling (clean-room SM80 wo_a kernel)"
     }
   ]
 }
