@@ -1572,6 +1572,12 @@
       "commit": "6d917cf9221fbce176e327c5aad3630eaed56cdd",
       "kind": "inspired",
       "what": "Asymmetric PTX 7.4 L2 streaming-weight cache policy and non-volatile mma.sync scheduling (clean-room SM80 wo_a kernel)"
+    },
+    {
+      "author": "Morrowmake",
+      "repo": "https://github.com/Morrowmake/DeepSeek-V4.1-Flash-1214-4x170HX-FITQ2-TensorFold",
+      "kind": "inspired",
+      "what": "Thinking-reserve max_tokens guardrail and soft-loop </think> pivot concept (clean-room Apache-2.0 implementation)"
     }
   ]
 }

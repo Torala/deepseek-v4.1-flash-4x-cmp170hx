@@ -1,4 +1,4 @@
-# Serve the 1214 FITQ 2.0 `3.25 bpw` Option A F3 model
+# Serve the 1214 FITQ 2.0 `3.25 bpw` Option A G1 model
 
 ## Host prerequisites
 
@@ -6,12 +6,12 @@
 - Enable the CMP mailbox unlock and BAR1 peer access. Verify read/write P2P across all six GPU pairs with `nvidia-smi topo -p2p r` and `nvidia-smi topo -p2p w` (required for the true-ring all-reduce and BAR1 P2P IPC AllGather). The reference host runs four Gen3 ×16 links, tested per-card `170tune` settings, and a `225 W` power limit per card. [Hardware details](../README.md#hardware) · [cmpunlocker](https://github.com/amoghmunikote/cmpunlocker) · [170tune](https://github.com/cachenetics/170tune).
 - Use local NVMe for model storage and Engram reads. Allow at least `700 GB` free on one filesystem for downloads and assembled weights (the two official Engram shards account for `203 GB`), plus space for the Docker image and optional `74 GiB` NVMe L3 KV tier. Install Python 3.10+ and `huggingface_hub`.
 
-## 1. Pull the qualified FITQ 2.0 F3 image
+## 1. Pull the qualified FITQ 2.0 G1 image
 
-The published Linux amd64 GHCR image contains the complete FITQ 2.0 Option A F3 runtime (AB1 base + 3-tier KV control plane, varlen-only wide decode graphs, `M=4096` `PREFILL_OVERLAP_V3` interlayer pipeline, asymmetric L2-policy `wo_a`, fused FITQ 2.0 combine + aux, `sparse_mla` `merge_v4`, and DSpark/indexer prefill and decode refinements for `5.23M` GPU KV and `10.1k–11.5k` prefill):
+The published Linux amd64 GHCR image contains the complete FITQ 2.0 Option A G1 runtime (F3 `M=4096` stack plus clean-room server-side `<think>` budget-reserve and soft-loop `</think>` guardrails with `5.23M` GPU KV and `0.000 ms` normal-step overhead):
 
 ```sh
-docker pull ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:dfa6f6a5ad63910ce59f86de75bbf7b813ad065f8b7610c5b7367a993a65e0fe
+docker pull ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:0c54aad7a6bc6eea47212b81931e782004bb6b7336b1aacfee4d96340fe859f3
 ```
 
 ## 2. Download the 1214 FITQ 2.0 model inputs
@@ -22,11 +22,11 @@ The current served checkpoint combines two MIT-licensed Hugging Face repositorie
 2. **FITQ 2.0 `3.25 bpw` Healed routed experts:** [AdrienBrault/DeepSeek-V4.1-Flash-1214-FITQ2-3.25bpw](https://huggingface.co/AdrienBrault/DeepSeek-V4.1-Flash-1214-FITQ2-3.25bpw) — supplies FITQ 2.0 `3.25 bpw` healed (`rot_in=1024`) routed experts for all 40 layers (`L00–L39`).
 3. **Optional `-ablit` rank-1 LoRA:** [NEAR-AI/DeepSeek-V4.1-Flash-1214-cyber-abliterated-lora-v1](https://huggingface.co/NEAR-AI/DeepSeek-V4.1-Flash-1214-cyber-abliterated-lora-v1/tree/9947707210a139c610e923229c65fadac5a1698f) (`0.83 MB`, MIT) if you want the per-request `deepseek-v4.1-flash-1214-ablit` and `-ablit-fast` aliases alongside the unmodified base model.
 
-[Checkpoint revisions and licences](../THIRD_PARTY.md) · [Exported F3 launch plan](../config/served.json).
+[Checkpoint revisions and licences](../THIRD_PARTY.md) · [Exported G1 launch plan](../config/served.json).
 
 ## 3. Configure and launch
 
-[config/served.json](../config/served.json) exports the complete FITQ 2.0 F3 environment (`292` env vars), container options (`52 GiB` memory cap, `12 GiB` `/dev/shm` for the `8 GiB` host-RAM KV tier, host networking, `CAP_SYS_NICE`, unlimited memlock), and vLLM CLI flags (`786,432`-token API budget via `DSV41_API_MAX_TOKENS=786432`, `16` concurrent slots, `--max-num-batched-tokens 4096`, `fp8_ds_mla` KV cache).
+[config/served.json](../config/served.json) exports the complete FITQ 2.0 G1 environment (`295` env vars), container options (`52 GiB` memory cap, `12 GiB` `/dev/shm` for the `8 GiB` host-RAM KV tier, host networking, `CAP_SYS_NICE`, unlimited memlock), and vLLM CLI flags (`786,432`-token API budget via `DSV41_API_MAX_TOKENS=786432`, `16` concurrent slots, `--max-num-batched-tokens 4096`, `fp8_ds_mla` KV cache).
 
 - Mount the assembled all-40L FITQ 2.0 view at `/model-view`, the official `1214` directory (containing the Engram shards) at `/official`, and (optionally) the `NEAR-AI` adapter at `/lora/deepseek-v4.1-flash-1214-ablit`.
 - Bind each TP worker to its local NUMA node (`--numa-bind-nodes ...`), pin `CUDA_DEVICE_ORDER=PCI_BUS_ID`, and set `VLLM_EXL3_MOE_TP_SMALL_CARD` to the `nvidia-smi` serial of your `64 GiB` card (or unset it and set `VLLM_MXFP4_MOE_CAPMAP=0` on four equal `80 GiB` cards).
@@ -36,8 +36,8 @@ The current served checkpoint combines two MIT-licensed Hugging Face repositorie
 
 Be explicit about what the checked-in build/assembly scripts target today:
 
-- **`Dockerfile` and `scripts/publish-image.sh`** reproduce the **December 2–11 `vLLM 0.34.0` + SM80 base image** (`1017` A4NX + bounded 48-row indexer + serving profile). Subsequent Wave 1–16, FITQ 2.0 Option A Waves 6–10, CG1, AB1, and F3 kernels were layered as thin release images directly onto that qualified base and published to GHCR by digest (`sha256:dfa6f6a5…`).
-- **`scripts/prepare-model.sh` (`assemble_front_tail.py`) and `scripts/serve.py` (`config/front-tail-model/shards.json`)** still target the earlier December 2 `1017` `24 MXFP4 + 16 A4NX` shard inventory; for the current `1214` FITQ 2.0 Option A F3 stack, pull the digest-pinned GHCR image above and use the settings exported in [config/served.json](../config/served.json).
+- **`Dockerfile` and `scripts/publish-image.sh`** reproduce the **December 2–11 `vLLM 0.34.0` + SM80 base image** (`1017` A4NX + bounded 48-row indexer + serving profile). Subsequent Wave 1–16, FITQ 2.0 Option A Waves 6–10, CG1, AB1, F3, and G1 layers were baked as thin release images directly onto that qualified base and published to GHCR by digest (`sha256:0c54aad7…`).
+- **`scripts/prepare-model.sh` (`assemble_front_tail.py`) and `scripts/serve.py` (`config/front-tail-model/shards.json`)** still target the earlier December 2 `1017` `24 MXFP4 + 16 A4NX` shard inventory; for the current `1214` FITQ 2.0 Option A G1 stack, pull the digest-pinned GHCR image above and use the settings exported in [config/served.json](../config/served.json).
 
 For the historical December 2–11 source-build instructions:
 

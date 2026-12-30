@@ -1,5 +1,6 @@
 | Measured (UTC) | Mode | Model | Image | Release | Floor c1 (tok/s) | Floor c4 (tok/s) | Floor c8 (tok/s) | Floor c16 (tok/s) | TTFT p50 c1 (s) | TTFT p50 c16 (s) | KV pool | Build | Workload | Gate | Publishable | Description | File |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| 2026-12-30 18:13 | qualify | deepseek-v4.1-flash-1214 | 0c54aad7a6bc | 1214-fitq2-g1 | 236.8 (234.7) | 475.5 (118.2) | 647.8 (79.8) | 808.7 (50.3) | 0.35 | 1.01 | 5,230,846 | f9e19d6 (changed) | 4f32a34f changed: floor\_deep.concurrency | PASS | yes | FITQ 2.0 3.25 bpw 40L G1 (M=4096): F3 + server-side <think> reserve/loop guardrails (0 ms overhead) | 2026-12-30-dsv41-1214-fitq2-g1/qualify.json |
 | 2026-12-30 12:15 | qualify | deepseek-v4.1-flash-1214 | dfa6f6a5ad63 | 1214-fitq2-f3 | 236.1 (229.2) | 476.4 (119.0) | 642.2 (77.7) | 803.7 (51.3) | 0.35 | 0.69 | 5,230,846 | c6b2b21 (changed) | 066980d8 | PASS | yes | FITQ 2.0 3.25 bpw 40L F3 (M=4096): V3 overlap, wo_a A3a, D2 KV (10.1k@752K +35%, 1,503 ceil@c16) | 2026-12-30-dsv41-1214-fitq2-f3/qualify.json |
 | 2026-12-29 17:23 | qualify | deepseek-v4.1-flash-1214 | aecfc583b131 | 1214-fitq2-ab1 | 239.4 (246.2) | 480.7 (128.5) | 633.4 (77.3) | 812.6 (51.0) | 0.47 | 0.79 | 5,530,832 | f055a55 (changed) | 066980d8 | PASS | yes | FITQ 2.0 3.25 bpw 40L AB1: CG1 + shared workspace (5.53M KV +11.6%), 3.58x 512K/752K decode rescue, KV store pacer | 2026-12-29-dsv41-1214-fitq2-ab1/qualify.json |
 | 2026-12-29 09:57 | qualify | deepseek-v4.1-flash-1214 | bc6e1c20cfb6 | 1214-fitq2-cg1 | 231.9 (245.6) | 462.0 (114.2) | 629.4 (78.4) | 801.3 (50.9) | 0.52 | 0.83 | 4,953,965 | a5b1fe6 (changed) | 066980d8 | PASS | yes | FITQ 2.0 3.25 bpw 40L CG1: Wave 10 + clean-room Coupled Stateless Gumbel-Max (T_d=0.70, Philox4x32-10, 0.000% KL bias, 0.000 ms overhead) | 2026-12-29-dsv41-1214-fitq2-cg1/qualify.json |
@@ -52,4 +53,4 @@ Build is the sonde-llm build that wrote the receipt, marked (changed) when it di
 
 Release and Description are the receipt's release label and one-line description (bench --release and --description), or those of the release note beside it, which win.
 
-25 receipt(s) listed; skipped 158 other JSON file(s) and 0 measure block(s), which `sonde-llm verdict` reads.
+28 receipt(s) listed; skipped 167 other JSON file(s) and 0 measure block(s), which `sonde-llm verdict` reads.
