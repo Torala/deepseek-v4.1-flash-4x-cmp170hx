@@ -1,40 +1,47 @@
 # DeepSeek V4.1 Flash 1214 on mixed-memory A100 PCIe
 
-Status: experimental source patch. It is not a production deployment recipe.
-The 2026-12-31 F4 image in the serving lock has no confirmed FITQ2 I=768
-runtime. Its published FITQ2 hook advertises only I=640/512/384. The 1017
-A4NX builder's I=768 artifact does not establish FITQ2 compatibility.
+Status: experimental mixed-memory build. A four-A100 load, numerical
+comparison and performance run are required before production use.
+
+## Build
+
+From the repository root on Linux x86-64, run:
+
+    docker build --platform linux/amd64 -f docker/mixed-a100/Dockerfile -t dsv41-f4-mixed:a100 .
+
+The build retrieves the original FITQ2 source from the digest-pinned F4
+publish layer and checks both its size and SHA-256. It builds only the new
+SM80 I=768 extension, keeps the upstream register-spill, stack and export
+checks, and extends the published hook without replacing its other modes.
+It patches the image's existing capacity map with zero permitted fuzz.
+The source and intermediate objects stay out of the final image.
 
 ## Map
 
-The optional VLLM_EXL3_MOE_TP_SMALL_CARDS setting names the two 40 GiB cards
-with comma-separated GPU UUIDs. Unset VLLM_EXL3_MOE_TP_SMALL_CARD and set
-VLLM_EXL3_MOE_TP_SMALL_384_LAYERS=0. Keep TP=4,
-VLLM_EXL3_MOE_TP_ALIGN=128 and VLLM_EXL3_MOE_TP_ROTATE=1. Use only the
-40-layer backbone for the initial experiment. Leave DSpark disabled.
+Set VLLM_EXL3_MOE_TP_SMALL_CARDS to the two 40 GiB GPU UUIDs, separated by
+one comma. Clear the published single-card knob VLLM_EXL3_MOE_TP_SMALL_CARD
+and set VLLM_EXL3_MOE_TP_SMALL_384_LAYERS=0. Keep TP=4 and set the image's
+VLLM_EXL3_MOE_TP_ALIGN=128 and VLLM_EXL3_MOE_TP_ROTATE=1. The initial
+experiment requires the 40-layer backbone, with DSpark and expert parallel
+mode disabled.
 
 The map assigns widths 768/768/384/384 to the two 80 and two 40 GiB cards
-respectively. Actual offsets depend on TP rank order. Each rank validates the
-same gathered GPU identities and memory sizes. The slices cover all 2304
-routed expert columns with no overlap. This only partitions routed expert
-weights. Dense weights, attention scratch, vision, Engram and KV memory must
-also fit on each rank. No change is made to the original single-card policy.
+respectively. Offsets follow TP rank order. Each rank validates the gathered
+GPU identities and memory sizes. The slices cover all 2304 routed expert
+columns with no overlap. Dense weights, attention scratch, vision, Engram
+and KV memory must also fit on each rank.
 
 ## Qualification order
 
-1. Use bash scripts/check_mixed_a100.sh MODEL_STORAGE_DIRECTORY on the Linux
-   host to check free memory, GPU topology, disk and the locally cached F4
-   hook and libraries. It launches an isolated CPU-only container for static
-   inspection, never starts the server and never pulls images. This is not an
-   ABI check. See [REPRODUCING.md](REPRODUCING.md) for disk and weights.
-2. Obtain the matching FITQ2 SM80 extension source and compile a 768-column
-   specialization for the F4 runtime, or implement two 384-column launches
-   on each big rank as a correctness reference. For the split reference,
-   pack contiguous trellis tiles and scales for gate, up and down at load
-   time. Run both complete MoE paths on the same routing decisions and sum
-   their final local outputs before the existing TP reduction. Check
-   numerics against the reference before graph capture. Building an older
-   A4NX library under the new name cannot validate this step.
+1. Run bash scripts/check_mixed_a100.sh MODEL_STORAGE_DIRECTORY dsv41-f4-mixed:a100
+   on the Linux host to inspect GPU inventory, topology, disk and the derived
+   image. The image inspection does not allocate GPU memory. See
+   [REPRODUCING.md](REPRODUCING.md) for weight sources and disk requirements.
+2. Confirm the I=768 extension loads, check fixed-input MoE numerics in both
+   prefill and decode and test graph replay on SM80. If the native kernel
+   fails qualification, compare against a two-I=384 reference. Pack contiguous
+   trellis tiles and scales for gate, up and down at load time, sum both local
+   MoE outputs before TP reduction and add any shared output only once.
 3. Compare NCCL collectives on the actual PCIe topology. Begin with standard
    NCCL and leave the image's optional True Ring, custom PCIe IPC, CE DMA
    and associated overlap paths disabled. Lack of NVLink alone does not

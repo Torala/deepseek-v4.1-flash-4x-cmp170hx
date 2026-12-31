@@ -1,0 +1,146 @@
+diff --git a/docker/r18g/03-moe-capmap-1b/src/moe_capmap.py b/docker/r18g/03-moe-capmap-1b/src/moe_capmap.py
+index 1886e9c..a645d5c 100644
+--- a/docker/r18g/03-moe-capmap-1b/src/moe_capmap.py
++++ b/docker/r18g/03-moe-capmap-1b/src/moe_capmap.py
+@@ -14,13 +14,18 @@ VLLM_EXL3_MOE_TP_SMALL_384_LAYERS gives the small card 3 blocks and the other
+ ranks 5 each on backbone layers 0..N-1. Every DSV4.1 backbone layer is routed.
+ The rest keep the original chunk rotation using their absolute layer index.
+ The optional draft layers follow the original map. N defaults to zero.
++
++VLLM_EXL3_MOE_TP_SMALL_CARDS accepts two GPU UUIDs for the experimental
++80/80/40/40 GiB map. It requires a runtime with a matching 768-wide kernel.
+ """
+ from __future__ import annotations
+ 
+ import functools
+ import os
++import uuid
+ 
+ ENV = "VLLM_EXL3_MOE_TP_SMALL_CARD"
++ENV_PAIR = "VLLM_EXL3_MOE_TP_SMALL_CARDS"
+ ENV_384 = "VLLM_EXL3_MOE_TP_SMALL_384_LAYERS"
+ TAG = "EXL3_MOE_CAPMAP"
+ TP_SIZE = 4
+@@ -31,9 +36,20 @@ BLOCKS_384 = (5, 5, 5, 3)
+ SMALL_CHUNK = 3
+ 
+ 
+-def requested() -> str | None:
+-    """The card named by VLLM_EXL3_MOE_TP_SMALL_CARD, or None when unset/empty."""
++def requested() -> str | tuple[str, str] | None:
++    """Return the single-card ID or the experimental pair of 40 GiB UUIDs."""
+     value = os.environ.get(ENV, "").strip()
++    pair = os.environ.get(ENV_PAIR, "").strip()
++    if pair:
++        if value:
++            raise ValueError(f"{TAG}: {ENV_PAIR} and {ENV} are mutually exclusive")
++        try:
++            left, right = sorted(str(uuid.UUID(normalize_id(part))) for part in pair.split(","))
++        except ValueError as exc:
++            raise ValueError(f"{TAG}: {ENV_PAIR} requires two comma-separated GPU UUIDs") from exc
++        if left == right:
++            raise ValueError(f"{TAG}: {ENV_PAIR} requires two distinct GPU UUIDs")
++        return left, right
+     if not value:
+         small_384_layers(None, None)
+     return value or None
+@@ -147,6 +163,25 @@ def pick_small_rank(identities: list[dict], wanted: str) -> int:
+     return matches[0]
+ 
+ 
++def pair_shards(identities: list[dict], wanted: tuple[str, str]) -> tuple[tuple[int, int], ...]:
++    """Explicit column slices in TP rank order for 2x80 + 2x40 GiB."""
++    small = {pick_small_rank(identities, item) for item in wanted}
++    if len(identities) != TP_SIZE or len(small) != 2:
++        raise RuntimeError(f"{TAG}: {ENV_PAIR} requires TP=4 with two distinct small ranks")
++    shards = []
++    offset = 0
++    for rank, ident in enumerate(identities):
++        is_small = rank in small
++        gib = ident.get("total_memory", 0) / (1 << 30)
++        low, high = (38, 41) if is_small else (78, 81)
++        if not low <= gib <= high:
++            raise RuntimeError(f"{TAG}: rank {rank} has {gib:.2f} GiB; expected {low}..{high} GiB")
++        width = 3 * ALIGN if is_small else 6 * ALIGN
++        shards.append((offset, width))
++        offset += width
++    return tuple(shards)
++
++
+ @functools.cache
+ def local_identity(rank: int, size: int) -> dict:
+     """This process's card UUID (torch) and serial (NVML by UUID, never an NVML index).
+@@ -161,6 +196,7 @@ def local_identity(rank: int, size: int) -> dict:
+ 
+         props = torch.cuda.get_device_properties(torch.cuda.current_device())
+         ident["uuid"] = normalize_id(props.uuid)
++        ident["total_memory"] = props.total_memory
+     except Exception as exc:  # noqa: BLE001 - reported after the gather
+         errors.append(f"uuid: {exc!r}")
+     if ident["uuid"]:
+@@ -180,7 +216,7 @@ def local_identity(rank: int, size: int) -> dict:
+     return ident
+ 
+ 
+-_LOGGED: set[tuple[str, int]] = set()
++_LOGGED: set[tuple[str | tuple[str, str], int]] = set()
+ 
+ 
+ def _num_layers() -> int | None:
+@@ -207,7 +243,7 @@ def summary(rank: int, small_rank: int, ident: dict, num_layers: int | None,
+ 
+ 
+ def resolve_layer(
+-    wanted: str, geometry: dict, geometry_error: str | None, log=None,
++    wanted: str | tuple[str, str], geometry: dict, geometry_error: str | None, log=None,
+ ) -> tuple[int, int, int, int, int, tuple[int, int] | None]:
+     """Exchange geometry and card identities once per layer, then agree on the split."""
+     import torch.distributed as dist
+@@ -217,15 +253,15 @@ def resolve_layer(
+     rank = group.rank_in_group
+     num_layers = _num_layers()
+     try:
+-        layers_384 = small_384_layers(wanted, num_layers)
++        layers_384 = small_384_layers(None if isinstance(wanted, tuple) else wanted, num_layers)
+         policy_error = None
+     except ValueError as exc:
+         layers_384 = 0
+         policy_error = str(exc)
+     mine = dict(local_identity(rank, group.world_size),
+-                wanted=normalize_id(wanted), geometry=geometry, geometry_error=geometry_error,
++                wanted=wanted if isinstance(wanted, tuple) else normalize_id(wanted), geometry=geometry, geometry_error=geometry_error,
+                 layers_384=layers_384, policy_error=policy_error,
+-                backbone_layers=num_layers if layers_384 else None)
++                backbone_layers=num_layers if layers_384 or isinstance(wanted, tuple) else None)
+     gathered: list = [None] * group.world_size
+     dist.all_gather_object(gathered, mine, group=group.cpu_group)
+ 
+@@ -240,6 +276,10 @@ def resolve_layer(
+                 f"{TAG}: layer TP {tp_rank}/{tp_size} differs from TP group slot {slot}/{len(gathered)}"
+             )
+         check_geometry(local["full"], tp_size, local["align"])
++        if isinstance(row["wanted"], tuple) and (
++            row["backbone_layers"] != 40 or not 0 <= local["layer_index"] < 40
++        ):
++            raise RuntimeError(f"{TAG}: {ENV_PAIR} requires the 40-layer backbone with draft disabled")
+         if local["rotate"] != "1" or local["use_ep"]:
+             raise RuntimeError(f"{TAG}: {ENV} needs VLLM_EXL3_MOE_TP_ROTATE=1 and use_ep=False; "
+                                f"group slot {slot} has rotate={local['rotate']!r}, use_ep={local['use_ep']}")
+@@ -254,7 +294,16 @@ def resolve_layer(
+            (gathered[0]["layers_384"], gathered[0]["backbone_layers"]) for row in gathered):
+         raise RuntimeError(f"{TAG}: TP ranks disagree on {ENV_384} or the backbone layer count")
+ 
+-    small = pick_small_rank(gathered, gathered[0]["wanted"])
++    policy = gathered[0]["wanted"]
++    if isinstance(policy, tuple):
++        shard = pair_shards(gathered, policy)[rank]
++        key = (policy, rank)
++        if log is not None and key not in _LOGGED:
++            log(f"{TAG}: rank {rank}/{TP_SIZE}, paired 40 GiB map: offset={shard[0]} width={shard[1]}")
++            _LOGGED.add(key)
++        return rank, TP_SIZE, agreed["full"], agreed["align"], 0, shard
++
++    small = pick_small_rank(gathered, policy)
+     layer_index = agreed["layer_index"]
+     chunk = layer_chunks(layer_index, small)[rank]
+     shard = None
