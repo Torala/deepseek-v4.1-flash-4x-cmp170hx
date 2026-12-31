@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 
 source = Path(__file__).resolve().parents[1] / 'docker/r18g/03-moe-capmap-1b/src/moe_capmap.py'
+if os.environ.get('MIXED_TEST_INSTALLED') == '1':
+    source = Path(importlib.util.find_spec('vllm_exl3').origin).with_name('moe_capmap.py')
 spec = importlib.util.spec_from_file_location('moe_capmap', source)
 capmap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capmap)

@@ -14,8 +14,10 @@ COPY --from=fitq2 /tmp/mixed-f4-out/a4nx_tp4_hook.py /opt/a4nx-tp4/
 COPY --from=fitq2 /tmp/mixed-f4-out/ptxas_fitq2_f3_i768.log /opt/a4nx-tp4/build-logs/
 COPY --from=fitq2 /tmp/mixed-f4-out/cuobjdump_i768.log /opt/a4nx-tp4/build-logs/
 COPY docker/mixed-a100/capmap.patch /tmp/mixed-capmap.patch
+COPY scripts/test_mixed_a100.py /tmp/test_mixed_a100.py
 RUN command -v patch \
  && file="$(python3 -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("vllm_exl3").origin).with_name("moe_capmap.py"))')" \
  && patch --batch --forward --fuzz=0 "$file" /tmp/mixed-capmap.patch \
  && python3 -m py_compile "$file" /opt/a4nx-tp4/a4nx_tp4_hook.py \
- && rm /tmp/mixed-capmap.patch
+ && MIXED_TEST_INSTALLED=1 python3 -B -m unittest discover -s /tmp -p test_mixed_a100.py -v \
+ && rm /tmp/mixed-capmap.patch /tmp/test_mixed_a100.py

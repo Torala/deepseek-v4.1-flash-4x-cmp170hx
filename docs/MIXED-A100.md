@@ -13,14 +13,18 @@ The build retrieves the original FITQ2 source from the digest-pinned F4
 publish layer and checks both its size and SHA-256. It builds only the new
 SM80 I=768 extension, keeps the upstream register-spill, stack and export
 checks, and extends the published hook without replacing its other modes.
-It patches the image's existing capacity map with zero permitted fuzz.
+It patches the image's existing capacity map with zero permitted fuzz and runs CPU tests against that installed module.
 The source and intermediate objects stay out of the final image.
+
+The legacy scripts/prepare-model.sh still selects 1017. Do not run it for
+1214. Use the assembled 40-layer view described in REPRODUCING.md. The
+standalone FITQ2 checkpoint has a different layout.
 
 ## Map
 
 Set VLLM_EXL3_MOE_TP_SMALL_CARDS to the two 40 GiB GPU UUIDs, separated by
 one comma. Clear the published single-card knob VLLM_EXL3_MOE_TP_SMALL_CARD
-and set VLLM_EXL3_MOE_TP_SMALL_384_LAYERS=0. Keep TP=4 and set the image's
+and VLLM_EXL3_MOE_TP_SMALL_384_LAYER_IDS. Set VLLM_EXL3_MOE_TP_SMALL_384_LAYERS=0. Keep TP=4 and set the image's
 VLLM_EXL3_MOE_TP_ALIGN=128 and VLLM_EXL3_MOE_TP_ROTATE=1. The initial
 experiment requires the 40-layer backbone, with DSpark and expert parallel
 mode disabled.
