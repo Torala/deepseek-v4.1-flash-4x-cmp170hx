@@ -1,9 +1,9 @@
 {
   "schema": "deepseek-serving-export/1",
   "definition": "front-tail-24-c16-idxshard-512k-api",
-  "promoted_utc": "2026-12-30T18:13:21Z",
-  "served_as_of": "2026-12-30",
-  "image": "ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:0c54aad7a6bc6eea47212b81931e782004bb6b7336b1aacfee4d96340fe859f3",
+  "promoted_utc": "2026-12-31T01:25:47Z",
+  "served_as_of": "2026-12-31",
+  "image": "ghcr.io/adrienbrault/deepseek-v4.1-flash-4x-cmp170hx@sha256:f3e31e437fe49fa85fdaa47688f66e48a1baa748e2414ca1cf6197a129e0fb95",
   "engine": {
     "version": "0.34.0",
     "repository": "https://github.com/vllm-project/vllm",
@@ -42,7 +42,7 @@
       "bytes_per_128_token_block": 233472,
       "tokens": 4709376
     },
-    "gpu_tokens": 5230846
+    "gpu_tokens": 5231868
   },
   "served_names": [
     "deepseek-v4.1-flash-1214",
@@ -234,7 +234,7 @@
     "VLLM_DSV41_PREFILL_TOPK_CUDA": "1",
     "VLLM_DSV41_TRUE_RING_INT8": "1",
     "VLLM_DSV41_ENGRAM_STAGGER": "0",
-    "VLLM_DSV41_ENGRAM_STAGGER_DECODE": "1",
+    "VLLM_DSV41_ENGRAM_STAGGER_DECODE": "0",
     "DSV41_EG_WARM_SCALES": "0",
     "VLLM_DSV41_MQA_KREUSE": "1",
     "VLLM_DSV41_MQA_KREUSE_HOIST": "1",
@@ -248,7 +248,7 @@
     "VLLM_DSV41_PREFILL_CAND_COMPACT": "1",
     "VLLM_DSV41_ADAPTIVE_VERIFY_FORCE_FILE": "/run/dsv41-avcal/force",
     "VLLM_DSV41_ADAPTIVE_VERIFY_COSTS_DIR": "/var/lib/dsv41-avcal",
-    "VLLM_DSV41_AVCAL_PROFILE_KEY": "4ac5835c484f92eebf302411bddb2dca39f1cace00718678f1ccbb1226d7b4bc",
+    "VLLM_DSV41_AVCAL_PROFILE_KEY": "ba3997f80d1c82b23d7bb0a52ce132093c2f092ce0e3905885002bbcb0d5a985",
     "A4NX_SHARED_ROT1024": "1",
     "VLLM_DSV41_DEQUANT_K_ONE_PASS": "1",
     "VLLM_DSV41_MHC_OZAKI3": "1",
@@ -282,7 +282,7 @@
     "VLLM_DSV41_DENSE_MXFP8_W7_FLAG": "1",
     "DSV41_ENGRAM_CHAIN_L1_L14": "1",
     "DSV41_ENGRAM_PRE_EMBED": "0",
-    "DSV41_EG_WARM_SCALES_L1": "1",
+    "DSV41_EG_WARM_SCALES_L1": "0",
     "DSV41_INDEXER_FP8_ALU": "1",
     "DSV41_PREFILL_SPARSE_V3": "2",
     "DSV41_MHC_FAST": "1",
@@ -343,7 +343,18 @@
     "VLLM_DSV41_SPARSE_MLA_MERGE_V4": "1",
     "VLLM_DSV41_THINKING_RESERVE_MIN": "2048",
     "VLLM_DSV41_THINKING_RESERVE_FLOOR_MAX_TOKENS": "4096",
-    "VLLM_DSV41_THINK_LOOP_PIVOT": "1"
+    "VLLM_DSV41_THINK_LOOP_PIVOT": "1",
+    "DSV41_EG_PIN_SCALES_L1": "1",
+    "DSV41_EG_FAST_DECODE": "0",
+    "DSV41_EG_L14_ROW_CACHE_MB": "512",
+    "VLLM_DSV41_PREFILL_INDEXER_F4": "1",
+    "VLLM_DSV41_PREFILL_F4_ROW_CHUNK": "128",
+    "VLLM_DSV41_MQA_KREUSE_F4": "0",
+    "VLLM_DSV41_CE_DMA_ALLGATHER": "1",
+    "VLLM_DSV41_CE_DMA_ALLGATHER_MAX_BYTES": "16777216",
+    "DSV41_PREFILL_OVERLAP_V4": "1",
+    "DSV41_PREFILL_OVERLAP_V3_ROWS": "512",
+    "VLLM_DSV41_DRAFT_BRIDGE": "0"
   },
   "command": [
     "/model-view",
