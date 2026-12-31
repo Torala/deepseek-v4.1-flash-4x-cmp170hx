@@ -35,6 +35,19 @@ GPU identities and memory sizes. The slices cover all 2304 routed expert
 columns with no overlap. Dense weights, attention scratch, vision, Engram
 and KV memory must also fit on each rank.
 
+## First boot
+
+After the inventory and kernel checks below, run this on an idle Linux host:
+
+    python3 scripts/start_mixed_a100.py ASSEMBLED_1214_VIEW OFFICIAL_1214_DIR
+
+The assembled view must be self-contained or reference the second mount
+at /official. Both directories are mounted read-only. This experimental
+launcher identifies the two small cards, rejects active compute processes,
+and binds the API to 127.0.0.1:18000. It requests 8192 tokens, one sequence,
+eager execution and standard NCCL. Check the logs for all four slice offsets
+before sending requests. There is no automatic fallback to the 1017 model.
+
 ## Qualification order
 
 1. Run bash scripts/check_mixed_a100.sh MODEL_STORAGE_DIRECTORY dsv41-f4-mixed:a100
