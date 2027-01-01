@@ -6,3 +6,4 @@ scripts/host.env
 __pycache__/
 
 artifacts/
+artifacts-fitq2/

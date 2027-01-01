@@ -20,3 +20,5 @@
 **/__pycache__
 **/*.pyc
 **/out
+!scripts/test_mixed_a100.py
+artifacts-fitq2/
