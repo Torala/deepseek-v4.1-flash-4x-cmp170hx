@@ -27,22 +27,38 @@ def order(inventory):
     return ','.join(big + small)
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('first', type=Path)
     parser.add_argument('--mmproj', type=Path, help='Matching vision projector GGUF')
     parser.add_argument('--ram', action='store_true', help='Prefault the Engram table in host memory')
-    parser.add_argument('--parallel', type=int, choices=range(1, 33), default=1)
+    parser.add_argument('--parallel', type=int, choices=range(1, 17), default=16)
     parser.add_argument('--context', type=int, default=8192)
-    args = parser.parse_args()
+    parser.add_argument('--kv-resident', type=int, default=0, metavar='TOKENS',
+                        help='Per-sequence GPU KV threshold. 0 disables threshold spill.')
+    args = parser.parse_args(argv)
     if not 1 <= args.context <= 1048576:
         parser.error('Context must be in 1..1048576')
+    if args.kv_resident and not 4096 <= args.kv_resident < args.context:
+        parser.error('Use 0 or a KV threshold from 4096 to context minus one')
+    return args
+
+
+def kv_options(resident):
+    return ['--kv-streaming', 'on' if resident else 'off', '--kv-resident', str(resident)]
+
+
+def main():
+    args = parse_args()
     vision = ['--mmproj', str(args.mmproj.resolve(strict=True))] if args.mmproj else []
     root = Path(os.environ['CONDA_PREFIX']) / 'ds4-a100'
     core = (root / 'build/maya-core').resolve(strict=True)
     first = args.first.resolve(strict=True)
     report = inspect(first)
     print(json.dumps(report, indent=2), flush=True)
+    print(f'parallel={args.parallel} context={args.context} kv_resident={args.kv_resident}', flush=True)
+    if args.kv_resident:
+        print('KV spill maps whole buffers to RAM. Budget separately for each rank and sequence.', flush=True)
     if args.ram:
         available = next(int(s.split()[1]) * 1024 for s in Path('/proc/meminfo').read_text().splitlines()
                          if s.startswith('MemAvailable:'))
@@ -60,7 +76,8 @@ def main():
     os.execv(sys.executable, [sys.executable, str(root / 'maya/maya.py'), '--data-dir', str(root / 'data'),
              'serve', '--allow-dev-binary', '--core-bin', str(core), '--model', 'ds4', '--model-path', str(first),
              '--backend', 'cuda', '--gpus', '0,1,2,3', '--max-context', str(args.context),
-             '--drafting', 'off', '--parallel', str(args.parallel), '--host', '127.0.0.1', '--port', '18000', '--no-auto-restart', *vision])
+             '--drafting', 'off', '--parallel', str(args.parallel), '--host', '127.0.0.1', '--port', '18000', '--no-auto-restart',
+             *kv_options(args.kv_resident), *vision])
 
 
 if __name__ == '__main__':

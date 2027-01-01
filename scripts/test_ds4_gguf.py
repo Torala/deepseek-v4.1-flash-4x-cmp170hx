@@ -7,7 +7,7 @@ import gguf
 import numpy as np
 
 from inspect_ds4 import inspect, parts
-from start_ds4 import order
+from start_ds4 import order, parse_args, kv_options
 from itertools import combinations
 
 
@@ -30,6 +30,22 @@ class TestGGUF(unittest.TestCase):
             self.assertEqual(report['bytes']['engram_projections'], 16)
             self.assertEqual(report['non_table_bytes'], 5776)
             self.assertEqual(report['routed_bytes_estimate'], [1920, 2560, 640, 640])
+
+    def test_service_target(self):
+        args = parse_args(['model.gguf'])
+        self.assertEqual(args.parallel, 16)
+        self.assertEqual(kv_options(args.kv_resident), ['--kv-streaming', 'off', '--kv-resident', '0'])
+        args = parse_args(['model.gguf', '--context', '32768', '--kv-resident', '8192'])
+        self.assertFalse(args.ram)
+        self.assertEqual(kv_options(args.kv_resident), ['--kv-streaming', 'on', '--kv-resident', '8192'])
+
+    def test_bounds(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        for flag, value in [('--parallel', 17), ('--kv-resident', -1), ('--kv-resident', 8192),
+                            ('--kv-resident', 4095)]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                parse_args(['model.gguf', flag, str(value)])
 
     def test_inventory(self):
         for small in combinations(range(4), 2):
