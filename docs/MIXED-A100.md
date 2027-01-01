@@ -1,5 +1,7 @@
 # DeepSeek V4.1 Flash 1214 on mixed-memory A100 PCIe
 
+For Maya-S use [the Linux Conda GGUF path](MAYA-GGUF-A100.md). The older container build below failed to apply two patch hunks.
+
 Status: experimental mixed-memory build. A four-A100 load, numerical
 comparison and performance run are required before production use.
 

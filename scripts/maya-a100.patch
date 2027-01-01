@@ -1,0 +1,134 @@
+--- a/maya-core/src/exec/gpu_model.cpp
++++ b/maya-core/src/exec/gpu_model.cpp
+@@ -10632,4 +10632,9 @@
+             return ds4_ff_shard_info{0u, full_ff, false};
+         }
++        if (tp_n == 4u && full_ff == 2304u && std::getenv("DS4_A100_GGUF")) {
++            constexpr uint32_t offsets[] = {0, 768, 1792, 2048, 2304};
++            if (tp_r >= 4u || 256u % align) throw std::invalid_argument("unsupported A100 GGUF shard");
++            return ds4_ff_shard_info{offsets[tp_r], offsets[tp_r + 1] - offsets[tp_r], true};
++        }
+         const uint32_t n_blk = full_ff / align;
+         const auto plan = maya::multigpu::plan_uneven_tp(tp_n, n_blk);
+@@ -26471,4 +26476,6 @@
+         }
+         if (!all_sliced || max_ff_l == 0u) return plan;
++        if (use_live_free && tp_n == 4u && std::getenv("DS4_A100_GGUF"))
++            max_ff_l = ds4_compute_ff_shard(FF_c, tp_n, tp_cfg_.tp_rank, align).len;
+ 
+         // Estimate static dense weight footprint across [lo, hi) so pre-upload planning accounts for dense uploads.
+@@ -26551,4 +26558,10 @@
+         const uint32_t og0  = (tp_on && ds4_cfg_.out_lora_rank > 0u && OG_f > 1u) ? (tp_r * OG_l) : 0u;
+         const auto ffs      = ds4_compute_ff_shard(ds4_cfg_.n_ff, tp_n, tp_r, ds4_ff_shard_align());
++        if (std::getenv("DS4_A100_GGUF")) {
++            const auto *down = role(0u, ds4_ffn_down_exps);
++            if (tp_n != 4u || ds4_cfg_.n_ff != 2304u || !ffs.tp_sliced || !down || down->type == q4::T_EXL3)
++                throw std::runtime_error("A100 requires DS4 GGUF TP4, no pipeline fallback");
++            std::fprintf(stderr, "A100 GGUF rank=%u off=%u width=%u\n", tp_r, ffs.off, ffs.len);
++        }
+         const uint32_t FF_l = ffs.len;
+         const uint32_t HC_c  = ds4_cfg_.hc_mult;
+--- a/maya-core/src/exec/multi_gpu_plan.cpp
++++ b/maya-core/src/exec/multi_gpu_plan.cpp
+@@ -1799,5 +1799,11 @@
+         for (size_t i = 0; i < workers.size(); ++i) {
+             const DeviceBudget &wd = devs[static_cast<size_t>(workers[i])];
+-            const uint64_t need_i  = (i == 0u) ? worker0_need : peer_need;
++            uint64_t need_i = (i == 0u) ? worker0_need : peer_need;
++            if (W == 4 && in.module_id == "ds4" && in.n_ff == 2304 && std::getenv("DS4_A100_GGUF")) {
++                const uint64_t total = checked_mul_u64(in.expert_bytes_per_layer, in.layer_in.n_layer);
++                constexpr uint64_t blocks[] = {3, 4, 1, 1};
++                need_i = checked_add_u64(need_i - ceil_div_u64(total, W),
++                                         checked_mul_u64(ceil_div_u64(total, 9), blocks[i]));
++            }
+             if (has_known_vram(wd) && need_i > wd.usable_vram) return false;
+         }
+@@ -2296,4 +2302,9 @@
+ 
+     const bool explicit_ds4_rh = is_explicit_ds4_rhelper(in);
++    if (in.module_id == "ds4" && std::getenv("DS4_A100_GGUF")) {
++        if (n_dev != 4 || !tp_in_scope || in.n_ff != 2304 || !check_tp_eligible(n_dev) || !full_tp_owners_fit())
++            throw std::runtime_error("A100 GGUF TP4 geometry or per-device budget rejected");
++        return finalize_plan_meta(build_tp());
++    }
+     if (mode == "tp") {
+         if (!tp_in_scope) {
+--- a/maya-core/gpu/q4k_ds4.h
++++ b/maya-core/gpu/q4k_ds4.h
+@@ -3950,5 +3950,6 @@
+         v = 0.0f;
+     } else {
+-        v = (1.0f + (float) mant * 0.125f) * q4x_f32((uint32_t) (exp + 120) << 23);
++        // AmpereGen E4M3 bit expansion. Preserve DS4 invalid and subnormal handling above.
++        v = q4x_f32(((uint32_t) (exp + 120) << 23) | ((uint32_t) mant << 20));
+     }
+     dst[d] = sign * v * sc;
+--- a/maya-core/q4_serve.cpp
++++ b/maya-core/q4_serve.cpp
+@@ -3892,24 +3892,7 @@
+             }
+         }
+-        for (auto & sp : slots) {
+-            mslot & s = *sp;
+-            if (s.rid >= 0 && s.ph == mslot::ph::decode && s.pending >= 0) {
+-                try {
+-                    step_input si;
+-                    si.seq        = s.cv->seq();
+-                    si.token      = s.pending;
+-                    si.logits_out = &s.logits;
+-                    si.cvec       = s.cvec_on;  // each conversation with its own setting (a batch may mix them)
+-                    si.ablate     = s.ablate_on;
+-                    items.push_back(si);
+-                    owners.push_back(&s);
+-                } catch (const std::exception & e) {
+-                    slot_error(s, e.what());
+-                } catch (...) {
+-                    slot_error(s, "failed to prepare sequence for batched step");
+-                }
+-            }
+-        }
+-        if (!items.empty()) {
++        const bool split = std::getenv("DS4_A100_GGUF") != nullptr;
++        auto flush_pending = [&]() {
++            if (items.empty()) return;
+             wd_req.store(owners[0]->rid);
+             // Finding 30 & 51: Track step_batch failure explicitly and handle guaranteed
+@@ -3978,5 +3961,28 @@
+                 }
+             }
+-        }
++            items.clear();
++            owners.clear();
++        };
++        for (auto & sp : slots) {
++            mslot & s = *sp;
++            if (s.rid >= 0 && s.ph == mslot::ph::decode && s.pending >= 0) {
++                try {
++                    step_input si;
++                    si.seq        = s.cv->seq();
++                    si.token      = s.pending;
++                    si.logits_out = &s.logits;
++                    si.cvec       = s.cvec_on;  // each conversation with its own setting (a batch may mix them)
++                    si.ablate     = s.ablate_on;
++                    items.push_back(si);
++                    owners.push_back(&s);
++                } catch (const std::exception & e) {
++                    slot_error(s, e.what());
++                } catch (...) {
++                    slot_error(s, "failed to prepare sequence for batched step");
++                }
++            }
++            if (split && items.size() == 8) flush_pending();
++        }
++        flush_pending();
+         // Only per-sequence windows survive another slot's verify. Keep the solo fast paths for one decoder.
+         // Finding 12: Guard throwing capability queries and vector reservations so active slots fail cleanly.
+--- a/maya-core/src/exec/probe_plan.cpp
++++ b/maya-core/src/exec/probe_plan.cpp
+@@ -46,5 +46,5 @@
+ constexpr int64_t kStreamingResTokens  = 4096;
+ constexpr int64_t kHostBaseOverheadMiB = 512;
+-constexpr int     kMaxParallel         = 8;
++const int kMaxParallel = std::getenv("DS4_A100_GGUF") ? 32 : 8;
+ 
+ std::string to_lower_ascii(std::string s) {

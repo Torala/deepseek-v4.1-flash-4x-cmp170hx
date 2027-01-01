@@ -1,0 +1,15 @@
+name: dsv41-a100
+channels: [conda-forge]
+dependencies:
+  - python=3.14
+  - pip
+  - pip:
+      - Pillow==13.0.0
+      - gguf==0.19.0
+      - cmake==4.5.2
+      - ninja==1.13.2
+      - nvidia-cuda-nvcc==13.5.79.post1
+      - nvidia-cuda-runtime==13.5.76
+      - nvidia-cuda-crt==13.5.79
+      - nvidia-nvvm==13.5.79
+      - nvidia-cuda-cccl==13.3.5.0.6
